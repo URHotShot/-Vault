@@ -1,61 +1,28 @@
-//
-//  ContentView.swift
-//  MyFirstApp
-//
-//  Created by 黃岳翔 on 2026/7/31.
-//
-
 import SwiftUI
 import SwiftData
 
 struct ContentView: View {
-    @Environment(\.modelContext) private var modelContext
-    @Query private var items: [Item]
-
     var body: some View {
-        NavigationSplitView {
-            List {
-                ForEach(items) { item in
-                    NavigationLink {
-                        Text("Item at \(item.timestamp, format: Date.FormatStyle(date: .numeric, time: .standard))")
-                    } label: {
-                        Text(item.timestamp, format: Date.FormatStyle(date: .numeric, time: .standard))
-                    }
-                }
-                .onDelete(perform: deleteItems)
-            }
-            .toolbar {
-                ToolbarItem(placement: .navigationBarTrailing) {
-                    EditButton()
-                }
-                ToolbarItem {
-                    Button(action: addItem) {
-                        Label("Add Item", systemImage: "plus")
-                    }
-                }
-            }
-        } detail: {
-            Text("Select an item")
-        }
-    }
+        TabView {
+            DashboardView()
+                .tabItem { Label("總覽", systemImage: "house.fill") }
 
-    private func addItem() {
-        withAnimation {
-            let newItem = Item(timestamp: Date())
-            modelContext.insert(newItem)
-        }
-    }
+            TransactionListView()
+                .tabItem { Label("交易", systemImage: "list.bullet") }
 
-    private func deleteItems(offsets: IndexSet) {
-        withAnimation {
-            for index in offsets {
-                modelContext.delete(items[index])
-            }
+            StatisticsView()
+                .tabItem { Label("統計", systemImage: "chart.pie.fill") }
+
+            AccountsView()
+                .tabItem { Label("帳戶", systemImage: "creditcard.fill") }
+
+            SettingsView()
+                .tabItem { Label("設定", systemImage: "gearshape.fill") }
         }
     }
 }
 
 #Preview {
     ContentView()
-        .modelContainer(for: Item.self, inMemory: true)
+        .modelContainer(for: [Transaction.self, Category.self, Account.self, Budget.self], inMemory: true)
 }
