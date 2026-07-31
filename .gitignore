@@ -1,0 +1,40 @@
+# macOS
+.DS_Store
+.AppleDouble
+.LSOverride
+
+# Xcode 使用者個人設定（不應共享）
+xcuserdata/
+*.xcuserstate
+*.xccheckout
+
+# Xcode Build 產物
+build/
+DerivedData/
+*.pbxuser
+*.mode1v3
+*.mode2v3
+*.perspectivev3
+
+# Swift Package Manager
+.build/
+.swiftpm/
+*.resolved
+
+# CocoaPods（如果未來使用）
+Pods/
+Podfile.lock
+
+# Carthage（如果未來使用）
+Carthage/Build/
+
+# 環境變數與敏感資訊
+.env
+*.pem
+*.p8
+*.p12
+
+# 編輯器暫存檔
+*~
+*.swp
+*.swo
