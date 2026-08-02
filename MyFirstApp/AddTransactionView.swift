@@ -8,13 +8,37 @@ struct AddTransactionView: View {
     @Query private var accounts: [Account]
     @Query private var categories: [Category]
 
-    @State private var amountText: String = ""
-    @State private var transactionType: TransactionType = .expense
+    var existingTransaction: Transaction?
+
+    @State private var amountText: String
+    @State private var transactionType: TransactionType
     @State private var selectedCategory: Category?
     @State private var selectedAccount: Account?
     @State private var selectedToAccount: Account?
-    @State private var note: String = ""
-    @State private var date: Date = Date()
+    @State private var note: String
+    @State private var date: Date
+
+    init(existingTransaction: Transaction? = nil) {
+        self.existingTransaction = existingTransaction
+        if let t = existingTransaction {
+            let display = t.amount == t.amount.rounded() ? String(Int(t.amount)) : String(t.amount)
+            _amountText = State(initialValue: display)
+            _transactionType = State(initialValue: t.transactionType)
+            _selectedCategory = State(initialValue: t.category)
+            _selectedAccount = State(initialValue: t.account)
+            _selectedToAccount = State(initialValue: t.toAccount)
+            _note = State(initialValue: t.note)
+            _date = State(initialValue: t.date)
+        } else {
+            _amountText = State(initialValue: "")
+            _transactionType = State(initialValue: .expense)
+            _selectedCategory = State(initialValue: nil)
+            _selectedAccount = State(initialValue: nil)
+            _selectedToAccount = State(initialValue: nil)
+            _note = State(initialValue: "")
+            _date = State(initialValue: Date())
+        }
+    }
 
     private var filteredCategories: [Category] {
         categories.filter { $0.categoryType == (transactionType == .income ? .income : .expense) }
@@ -43,7 +67,7 @@ struct AddTransactionView: View {
                     HStack {
                         Text("NT$").foregroundStyle(.secondary)
                         TextField("0", text: $amountText)
-                            .keyboardType(.numberPad)
+                            .keyboardType(.decimalPad)
                             .font(.title2.weight(.semibold))
                     }
                 }
@@ -99,14 +123,14 @@ struct AddTransactionView: View {
                     TextField("備註（選填）", text: $note)
                 }
             }
-            .navigationTitle("新增記錄")
+            .navigationTitle(existingTransaction == nil ? "新增記錄" : "編輯記錄")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .navigationBarLeading) {
                     Button("取消") { dismiss() }
                 }
                 ToolbarItem(placement: .navigationBarTrailing) {
-                    Button("儲存") { save() }
+                    Button(existingTransaction == nil ? "儲存" : "更新") { save() }
                         .disabled(!canSave)
                         .fontWeight(.semibold)
                 }
@@ -118,18 +142,29 @@ struct AddTransactionView: View {
         guard let amount = Double(amountText), amount > 0,
               let account = selectedAccount else { return }
 
-        let transaction = Transaction(
-            amount: amount,
-            transactionType: transactionType,
-            note: note,
-            date: date,
-            category: transactionType != .transfer ? selectedCategory : nil,
-            account: account,
-            toAccount: transactionType == .transfer ? selectedToAccount : nil
-        )
-
-        modelContext.insert(transaction)
-        transaction.applyToAccounts()
+        if let existing = existingTransaction {
+            existing.reverseFromAccounts()
+            existing.amount = amount
+            existing.transactionType = transactionType
+            existing.note = note
+            existing.date = date
+            existing.category = transactionType != .transfer ? selectedCategory : nil
+            existing.account = account
+            existing.toAccount = transactionType == .transfer ? selectedToAccount : nil
+            existing.applyToAccounts()
+        } else {
+            let transaction = Transaction(
+                amount: amount,
+                transactionType: transactionType,
+                note: note,
+                date: date,
+                category: transactionType != .transfer ? selectedCategory : nil,
+                account: account,
+                toAccount: transactionType == .transfer ? selectedToAccount : nil
+            )
+            modelContext.insert(transaction)
+            transaction.applyToAccounts()
+        }
         dismiss()
     }
 }

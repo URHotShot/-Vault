@@ -6,7 +6,9 @@ struct TransactionListView: View {
     @Query(sort: \Transaction.date, order: .reverse) private var transactions: [Transaction]
 
     @State private var showingAddTransaction = false
+    @State private var editingTransaction: Transaction?
     @State private var selectedFilter: FilterType = .all
+    @State private var searchText: String = ""
 
     enum FilterType: String, CaseIterable {
         case all = "全部"
@@ -15,10 +17,17 @@ struct TransactionListView: View {
     }
 
     private var filtered: [Transaction] {
+        let base: [Transaction]
         switch selectedFilter {
-        case .all: return transactions
-        case .income: return transactions.filter { $0.transactionType == .income }
-        case .expense: return transactions.filter { $0.transactionType == .expense }
+        case .all:     base = transactions
+        case .income:  base = transactions.filter { $0.transactionType == .income }
+        case .expense: base = transactions.filter { $0.transactionType == .expense }
+        }
+        guard !searchText.isEmpty else { return base }
+        return base.filter {
+            $0.note.localizedCaseInsensitiveContains(searchText) ||
+            ($0.category?.name.localizedCaseInsensitiveContains(searchText) ?? false) ||
+            ($0.account?.name.localizedCaseInsensitiveContains(searchText) ?? false)
         }
     }
 
@@ -48,7 +57,7 @@ struct TransactionListView: View {
                         Image(systemName: "tray")
                             .font(.system(size: 50))
                             .foregroundStyle(.secondary)
-                        Text("尚無記錄")
+                        Text(searchText.isEmpty ? "尚無記錄" : "沒有符合的結果")
                             .foregroundStyle(.secondary)
                     }
                     Spacer()
@@ -59,9 +68,22 @@ struct TransactionListView: View {
                                 ForEach(dayTransactions) { transaction in
                                     TransactionRowView(transaction: transaction)
                                         .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
-                                }
-                                .onDelete { offsets in
-                                    deleteTransactions(from: dayTransactions, at: offsets)
+                                        .contentShape(Rectangle())
+                                        .onTapGesture { editingTransaction = transaction }
+                                        .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+                                            Button(role: .destructive) {
+                                                transaction.reverseFromAccounts()
+                                                modelContext.delete(transaction)
+                                            } label: {
+                                                Label("刪除", systemImage: "trash")
+                                            }
+                                        }
+                                        .swipeActions(edge: .leading) {
+                                            Button { editingTransaction = transaction } label: {
+                                                Label("編輯", systemImage: "pencil")
+                                            }
+                                            .tint(.blue)
+                                        }
                                 }
                             } header: {
                                 Text(day, format: .dateTime.year().month().day())
@@ -72,6 +94,7 @@ struct TransactionListView: View {
                 }
             }
             .navigationTitle("交易記錄")
+            .searchable(text: $searchText, prompt: "搜尋備註、分類、帳戶")
             .toolbar {
                 ToolbarItem(placement: .navigationBarTrailing) {
                     Button { showingAddTransaction = true } label: {
@@ -82,14 +105,9 @@ struct TransactionListView: View {
             .sheet(isPresented: $showingAddTransaction) {
                 AddTransactionView()
             }
-        }
-    }
-
-    private func deleteTransactions(from group: [Transaction], at offsets: IndexSet) {
-        for index in offsets {
-            let transaction = group[index]
-            transaction.reverseFromAccounts()
-            modelContext.delete(transaction)
+            .sheet(item: $editingTransaction) { t in
+                AddTransactionView(existingTransaction: t)
+            }
         }
     }
 }
@@ -107,16 +125,16 @@ struct TransactionRowView: View {
 
     private var defaultIcon: String {
         switch transaction.transactionType {
-        case .income: return "arrow.up.circle"
-        case .expense: return "arrow.down.circle"
+        case .income:   return "arrow.up.circle"
+        case .expense:  return "arrow.down.circle"
         case .transfer: return "arrow.left.arrow.right"
         }
     }
 
     private var amountColor: Color {
         switch transaction.transactionType {
-        case .income: return .green
-        case .expense: return .red
+        case .income:   return .green
+        case .expense:  return .red
         case .transfer: return .primary
         }
     }

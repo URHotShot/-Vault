@@ -7,25 +7,6 @@ struct StatisticsView: View {
 
     @State private var selectedMonth: Date = Calendar.current.startOfMonth(for: Date())
 
-    private var monthlyExpenses: [Transaction] {
-        let calendar = Calendar.current
-        return transactions.filter {
-            $0.transactionType == .expense &&
-            calendar.isDate($0.date, equalTo: selectedMonth, toGranularity: .month)
-        }
-    }
-
-    private var monthlyIncome: Double {
-        let calendar = Calendar.current
-        return transactions
-            .filter { $0.transactionType == .income && calendar.isDate($0.date, equalTo: selectedMonth, toGranularity: .month) }
-            .reduce(0) { $0 + $1.amount }
-    }
-
-    private var totalExpense: Double {
-        monthlyExpenses.reduce(0) { $0 + $1.amount }
-    }
-
     private struct CategoryStat: Identifiable {
         let id = UUID()
         let name: String
@@ -33,9 +14,30 @@ struct StatisticsView: View {
         let color: Color
     }
 
-    private var categoryStats: [CategoryStat] {
+    private struct MonthlyData {
+        var income: Double = 0
+        var expenses: [Transaction] = []
+        var totalExpense: Double { expenses.reduce(0) { $0 + $1.amount } }
+    }
+
+    // Single O(n) scan over transactions — called once per render via `let m = monthly` in body.
+    private var monthly: MonthlyData {
+        let cal = Calendar.current
+        var data = MonthlyData()
+        for t in transactions {
+            guard cal.isDate(t.date, equalTo: selectedMonth, toGranularity: .month) else { continue }
+            switch t.transactionType {
+            case .expense: data.expenses.append(t)
+            case .income:  data.income += t.amount
+            case .transfer: break
+            }
+        }
+        return data
+    }
+
+    private func categoryStats(from expenses: [Transaction]) -> [CategoryStat] {
         var dict: [String: (Double, Color)] = [:]
-        for t in monthlyExpenses {
+        for t in expenses {
             let name = t.category?.name ?? "其他"
             let color = Color(hex: t.category?.colorHex ?? "#C0C0C0") ?? .gray
             dict[name] = ((dict[name]?.0 ?? 0) + t.amount, color)
@@ -45,18 +47,18 @@ struct StatisticsView: View {
     }
 
     var body: some View {
-        NavigationStack {
+        let m = monthly
+        let stats = categoryStats(from: m.expenses)
+        return NavigationStack {
             ScrollView {
                 VStack(spacing: 20) {
                     monthSelector
-
-                    incomeSummaryRow
-
-                    if categoryStats.isEmpty {
+                    incomeSummaryRow(income: m.income, expense: m.totalExpense)
+                    if stats.isEmpty {
                         emptyState
                     } else {
-                        pieChartCard
-                        breakdownCard
+                        pieChartCard(stats: stats, total: m.totalExpense)
+                        breakdownCard(stats: stats, total: m.totalExpense)
                     }
                 }
                 .padding()
@@ -90,15 +92,15 @@ struct StatisticsView: View {
         .padding(.horizontal, 8)
     }
 
-    private var incomeSummaryRow: some View {
+    private func incomeSummaryRow(income: Double, expense: Double) -> some View {
         HStack(spacing: 12) {
-            incomeSummaryCard(label: "收入", amount: monthlyIncome, color: .green)
-            incomeSummaryCard(label: "支出", amount: totalExpense, color: .red)
-            incomeSummaryCard(label: "結餘", amount: monthlyIncome - totalExpense, color: monthlyIncome >= totalExpense ? .blue : .orange)
+            summaryCard(label: "收入", amount: income, color: .green)
+            summaryCard(label: "支出", amount: expense, color: .red)
+            summaryCard(label: "結餘", amount: income - expense, color: income >= expense ? .blue : .orange)
         }
     }
 
-    private func incomeSummaryCard(label: String, amount: Double, color: Color) -> some View {
+    private func summaryCard(label: String, amount: Double, color: Color) -> some View {
         VStack(spacing: 6) {
             Text(label).font(.caption).foregroundStyle(.secondary)
             Text(amount.toCurrencyString())
@@ -113,11 +115,11 @@ struct StatisticsView: View {
         .clipShape(RoundedRectangle(cornerRadius: 12))
     }
 
-    private var pieChartCard: some View {
+    private func pieChartCard(stats: [CategoryStat], total: Double) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("支出分類").font(.headline)
 
-            Chart(categoryStats) { stat in
+            Chart(stats) { stat in
                 SectorMark(
                     angle: .value("金額", stat.amount),
                     innerRadius: .ratio(0.58),
@@ -130,7 +132,7 @@ struct StatisticsView: View {
             .overlay {
                 VStack(spacing: 4) {
                     Text("總支出").font(.caption).foregroundStyle(.secondary)
-                    Text(totalExpense.toCurrencyString())
+                    Text(total.toCurrencyString())
                         .font(.title3.weight(.bold))
                 }
             }
@@ -140,11 +142,11 @@ struct StatisticsView: View {
         .clipShape(RoundedRectangle(cornerRadius: 16))
     }
 
-    private var breakdownCard: some View {
+    private func breakdownCard(stats: [CategoryStat], total: Double) -> some View {
         VStack(alignment: .leading, spacing: 14) {
             Text("分類明細").font(.headline)
 
-            ForEach(categoryStats) { stat in
+            ForEach(stats) { stat in
                 VStack(spacing: 6) {
                     HStack {
                         Circle().fill(stat.color).frame(width: 10, height: 10)
@@ -153,18 +155,18 @@ struct StatisticsView: View {
                         VStack(alignment: .trailing, spacing: 1) {
                             Text(stat.amount.toCurrencyString())
                                 .font(.subheadline.weight(.semibold))
-                            if totalExpense > 0 {
-                                Text(String(format: "%.1f%%", stat.amount / totalExpense * 100))
+                            if total > 0 {
+                                Text(String(format: "%.1f%%", stat.amount / total * 100))
                                     .font(.caption2)
                                     .foregroundStyle(.secondary)
                             }
                         }
                     }
-                    ProgressView(value: totalExpense > 0 ? stat.amount / totalExpense : 0)
+                    ProgressView(value: total > 0 ? stat.amount / total : 0)
                         .tint(stat.color)
                 }
 
-                if stat.id != categoryStats.last?.id {
+                if stat.id != stats.last?.id {
                     Divider()
                 }
             }

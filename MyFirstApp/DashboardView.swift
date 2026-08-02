@@ -131,8 +131,12 @@ struct DashboardView: View {
 
     private var recentTransactionsSection: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("最近記錄")
-                .font(.headline)
+            HStack {
+                Text("最近記錄").font(.headline)
+                Spacer()
+                NavigationLink("查看全部") { AllTransactionsListView() }
+                    .font(.subheadline)
+            }
 
             if allTransactions.isEmpty {
                 VStack(spacing: 12) {
@@ -165,6 +169,50 @@ struct DashboardView: View {
                 .background(.ultraThinMaterial)
                 .clipShape(RoundedRectangle(cornerRadius: 16))
             }
+        }
+    }
+}
+
+private struct AllTransactionsListView: View {
+    @Environment(\.modelContext) private var modelContext
+    @Query(sort: \Transaction.date, order: .reverse) private var transactions: [Transaction]
+    @State private var editingTransaction: Transaction?
+
+    private var grouped: [(Date, [Transaction])] {
+        let calendar = Calendar.current
+        var dict: [Date: [Transaction]] = [:]
+        for t in transactions {
+            let day = calendar.startOfDay(for: t.date)
+            dict[day, default: []].append(t)
+        }
+        return dict.sorted { $0.key > $1.key }
+    }
+
+    var body: some View {
+        List {
+            ForEach(grouped, id: \.0) { day, dayTransactions in
+                Section(header: Text(day, format: .dateTime.year().month().day())) {
+                    ForEach(dayTransactions) { transaction in
+                        TransactionRowView(transaction: transaction)
+                            .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
+                            .contentShape(Rectangle())
+                            .onTapGesture { editingTransaction = transaction }
+                            .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+                                Button(role: .destructive) {
+                                    transaction.reverseFromAccounts()
+                                    modelContext.delete(transaction)
+                                } label: {
+                                    Label("刪除", systemImage: "trash")
+                                }
+                            }
+                    }
+                }
+            }
+        }
+        .listStyle(.insetGrouped)
+        .navigationTitle("全部記錄")
+        .sheet(item: $editingTransaction) { t in
+            AddTransactionView(existingTransaction: t)
         }
     }
 }

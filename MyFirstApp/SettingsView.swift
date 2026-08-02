@@ -22,6 +22,7 @@ struct SettingsView: View {
                     ForEach(incomeCategories) { CategoryRowView(category: $0) }
                         .onDelete { deleteCategories(from: incomeCategories, at: $0) }
                 }
+
             }
             .navigationTitle("設定")
             .toolbar {
